@@ -1,0 +1,15 @@
+{
+	"schemaVersion": 1,
+	"id": "clearlag",
+	"version": "${version}",
+	"name": "ClearLag",
+	"description": "Automatically clears dropped items, with warnings, a whitelist and in-game settings.",
+	"environment": "*",
+	"entrypoints": { "main": ["com.example.clearlag.ClearLagMod"] },
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.4.1",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
