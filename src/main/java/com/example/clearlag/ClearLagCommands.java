@@ -10,10 +10,13 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import java.io.IOException;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
+import java.util.stream.Stream;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -74,16 +77,24 @@ final class ClearLagCommands {
 								reply(c, "Whitelist: " + String.join(", ", mod.config.whitelist))))
 						.then(literal("hand").executes(c -> addHeldItem(mod, c)))
 						.then(literal("add").then(argument("item", StringArgumentType.greedyString())
-								.suggests((c, builder) -> SharedSuggestionProvider.suggest(
+								.suggests((c, builder) -> suggest(
 										BuiltInRegistries.ITEM.keySet().stream().map(Identifier::toString), builder))
 								.executes(c -> addItem(mod, c))))
 						.then(literal("remove").then(argument("item", StringArgumentType.greedyString())
-								.suggests((c, builder) -> SharedSuggestionProvider.suggest(mod.config.whitelist, builder))
+								.suggests((c, builder) -> suggest(mod.config.whitelist.stream(), builder))
 								.executes(c -> {
 									String entry = Whitelist.normalize(StringArgumentType.getString(c, "item"));
 									if (!mod.config.whitelist.remove(entry)) return fail(c, entry + " is not listed.");
 									return save(mod, c, "Removed " + entry);
 								})))));
+	}
+
+	/** Tab completion. Typing "elytra" also finds "minecraft:elytra". */
+	private static CompletableFuture<Suggestions> suggest(Stream<String> options, SuggestionsBuilder builder) {
+		String typed = builder.getRemainingLowerCase();
+		options.filter(o -> o.startsWith(typed) || o.startsWith("minecraft:" + typed))
+				.forEach(builder::suggest);
+		return builder.buildFuture();
 	}
 
 	private static LiteralArgumentBuilder<CommandSourceStack> admin(String name) {
