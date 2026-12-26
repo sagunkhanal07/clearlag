@@ -16,14 +16,17 @@ import java.io.IOException;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 import java.util.stream.Stream;
+import net.fabricmc.fabric.api.permission.v1.PermissionPredicates;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.permissions.PermissionLevel;
 
 /** The /clearlag command tree. */
 final class ClearLagCommands {
+	private static final Identifier ADMIN = Identifier.fromNamespaceAndPath("clearlag", "command/admin");
+
 	private ClearLagCommands() {}
 
 	static void register(ClearLagMod mod, CommandDispatcher<CommandSourceStack> dispatcher) {
@@ -98,8 +101,8 @@ final class ClearLagCommands {
 	}
 
 	private static LiteralArgumentBuilder<CommandSourceStack> admin(String name) {
-		// Fabric rejects a hand-written lambda here, so this must be vanilla's own permission check.
-		return literal(name).requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS));
+		// Fabric rejects a hand-written lambda here. Operators pass by default.
+		return literal(name).requires(PermissionPredicates.require(ADMIN, PermissionLevel.GAMEMASTERS));
 	}
 
 	private static LiteralArgumentBuilder<CommandSourceStack> toggle(
