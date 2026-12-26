@@ -4,20 +4,14 @@ import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import com.mojang.brigadier.suggestion.Suggestions;
-import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import java.io.IOException;
-import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
-import java.util.stream.Stream;
 import net.fabricmc.fabric.api.permission.v1.PermissionPredicates;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -52,8 +46,8 @@ final class ClearLagCommands {
 				.then(toggle(mod, "enabled", (config, value) -> config.enabled = value))
 				.then(toggle(mod, "warnings", (config, value) -> config.warningsEnabled = value))
 				.then(toggle(mod, "memory", (config, value) -> config.memoryTracking = value))
-				.then(admin("interval").then(argument("time", StringArgumentType.word()).executes(c -> {
-					int seconds = Durations.parse(StringArgumentType.getString(c, "time"));
+				.then(admin("interval").then(argument("time", StringArgument.word()).executes(c -> {
+					int seconds = Durations.parse(StringArgument.getString(c, "time"));
 					if (seconds < 0) return fail(c, "Use 1s to 24h, for example 30s, 5m or 1h30m.");
 					mod.config.intervalSeconds = seconds;
 					mod.countdown.reset(seconds);
@@ -62,42 +56,31 @@ final class ClearLagCommands {
 				.then(cooldown(mod, "memorycooldown", (config, value) -> config.memoryCooldownSeconds = value))
 				.then(cooldown(mod, "messagecooldown", (config, value) -> config.messageCooldownSeconds = value))
 				.then(admin("warntimes")
-						.then(literal("add").then(argument("time", StringArgumentType.word())
+						.then(literal("add").then(argument("time", StringArgument.word())
 								.executes(c -> editWarning(mod, c, true))))
-						.then(literal("remove").then(argument("time", StringArgumentType.word())
+						.then(literal("remove").then(argument("time", StringArgument.word())
 								.executes(c -> editWarning(mod, c, false)))))
 				.then(admin("message")
-						.then(literal("warning").then(argument("text", StringArgumentType.greedyString()).executes(c -> {
-							mod.config.warningMessage = StringArgumentType.getString(c, "text");
+						.then(literal("warning").then(argument("text", StringArgument.greedyString()).executes(c -> {
+							mod.config.warningMessage = StringArgument.getString(c, "text");
 							return save(mod, c, "Warning message updated.");
 						})))
-						.then(literal("clear").then(argument("text", StringArgumentType.greedyString()).executes(c -> {
-							mod.config.clearMessage = StringArgumentType.getString(c, "text");
+						.then(literal("clear").then(argument("text", StringArgument.greedyString()).executes(c -> {
+							mod.config.clearMessage = StringArgument.getString(c, "text");
 							return save(mod, c, "Clear message updated.");
 						}))))
 				.then(admin("whitelist")
 						.then(literal("list").executes(c ->
 								reply(c, "Whitelist: " + String.join(", ", mod.config.whitelist))))
 						.then(literal("hand").executes(c -> addHeldItem(mod, c)))
-						.then(literal("add").then(argument("item", StringArgumentType.greedyString())
-								.suggests((c, builder) -> suggest(
-										BuiltInRegistries.ITEM.keySet().stream().map(Identifier::toString), builder))
+						.then(literal("add").then(argument("item", StringArgument.greedyString())
 								.executes(c -> addItem(mod, c))))
-						.then(literal("remove").then(argument("item", StringArgumentType.greedyString())
-								.suggests((c, builder) -> suggest(mod.config.whitelist.stream(), builder))
+						.then(literal("remove").then(argument("item", StringArgument.greedyString())
 								.executes(c -> {
-									String entry = Whitelist.normalize(StringArgumentType.getString(c, "item"));
+									String entry = Whitelist.normalize(StringArgument.getString(c, "item"));
 									if (!mod.config.whitelist.remove(entry)) return fail(c, entry + " is not listed.");
 									return save(mod, c, "Removed " + entry);
 								})))));
-	}
-
-	/** Tab completion. Typing "elytra" also finds "minecraft:elytra". */
-	private static CompletableFuture<Suggestions> suggest(Stream<String> options, SuggestionsBuilder builder) {
-		String typed = builder.getRemainingLowerCase();
-		options.filter(o -> o.startsWith(typed) || o.startsWith("minecraft:" + typed))
-				.forEach(builder::suggest);
-		return builder.buildFuture();
 	}
 
 	private static LiteralArgumentBuilder<CommandSourceStack> admin(String name) {
@@ -107,25 +90,31 @@ final class ClearLagCommands {
 
 	private static LiteralArgumentBuilder<CommandSourceStack> toggle(
 			ClearLagMod mod, String name, BiConsumer<Config, Boolean> setter) {
-		return admin(name).then(argument("value", BoolArgumentType.bool()).executes(c -> {
-			boolean value = BoolArgumentType.getBool(c, "value");
-			setter.accept(mod.config, value);
-			if (name.equals("enabled")) mod.countdown.reset(mod.config.intervalSeconds);
-			return save(mod, c, name + " = " + value);
-		}));
+		return admin(name)
+				.then(literal("true").executes(c -> setToggle(mod, c, name, setter, true)))
+				.then(literal("false").executes(c -> setToggle(mod, c, name, setter, false)));
+	}
+
+	private static int setToggle(ClearLagMod mod, CommandContext<CommandSourceStack> c, String name,
+			BiConsumer<Config, Boolean> setter, boolean value) {
+		setter.accept(mod.config, value);
+		if (name.equals("enabled")) mod.countdown.reset(mod.config.intervalSeconds);
+		return save(mod, c, name + " = " + value);
 	}
 
 	private static LiteralArgumentBuilder<CommandSourceStack> cooldown(
 			ClearLagMod mod, String name, BiConsumer<Config, Integer> setter) {
-		return admin(name).then(argument("seconds", IntegerArgumentType.integer(0, Durations.MAX)).executes(c -> {
-			int value = IntegerArgumentType.getInteger(c, "seconds");
+		return admin(name).then(argument("seconds", StringArgument.word()).executes(c -> {
+			String text = StringArgument.getString(c, "seconds");
+			int value = text.matches("\\d{1,5}") ? Integer.parseInt(text) : -1;
+			if (value < 0 || value > Durations.MAX) return fail(c, "Use a number from 0 to " + Durations.MAX + ".");
 			setter.accept(mod.config, value);
 			return save(mod, c, name + " = " + value + "s");
 		}));
 	}
 
 	private static int editWarning(ClearLagMod mod, CommandContext<CommandSourceStack> c, boolean add) {
-		int seconds = Durations.parse(StringArgumentType.getString(c, "time"));
+		int seconds = Durations.parse(StringArgument.getString(c, "time"));
 		if (seconds < 0) return fail(c, "Use a time such as 10s or 1m.");
 		if (add) mod.config.warningSeconds.add(seconds);
 		else if (!mod.config.warningSeconds.remove(seconds)) return fail(c, "No warning at that time.");
@@ -133,7 +122,7 @@ final class ClearLagCommands {
 	}
 
 	private static int addItem(ClearLagMod mod, CommandContext<CommandSourceStack> c) {
-		String entry = Whitelist.normalize(StringArgumentType.getString(c, "item"));
+		String entry = Whitelist.normalize(StringArgument.getString(c, "item"));
 		if (!entry.contains("*")) {
 			Identifier id = Identifier.tryParse(entry);
 			if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) return fail(c, "Unknown item: " + entry);
