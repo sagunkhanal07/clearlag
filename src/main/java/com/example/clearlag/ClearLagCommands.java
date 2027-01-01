@@ -8,6 +8,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.io.IOException;
+import java.util.List;
 import java.util.function.BiConsumer;
 import net.fabricmc.fabric.api.permission.v1.PermissionPredicates;
 import net.minecraft.commands.CommandSourceStack;
@@ -28,6 +29,7 @@ final class ClearLagCommands {
 				.then(literal("time").executes(c -> reply(c, mod.config.enabled
 						? "Next clear in " + Durations.format(mod.countdown.secondsLeft())
 						: "Auto-clear is off.")))
+				.then(literal("last").executes(c -> showLast(mod, c)))
 				.then(admin("now").executes(c -> {
 					int removed = mod.clear(c.getSource().getServer(), true);
 					mod.countdown.reset(mod.config.intervalSeconds);
@@ -138,6 +140,16 @@ final class ClearLagCommands {
 		String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
 		mod.config.whitelist.add(id);
 		return save(mod, c, "Protected " + id);
+	}
+
+	private static int showLast(ClearLagMod mod, CommandContext<CommandSourceStack> c) {
+		if (mod.lastRemoved.isEmpty()) return reply(c, "Nothing has been removed since the world started.");
+		List<String> lines = mod.lastRemoved.lines();
+		long ago = (System.nanoTime() - mod.lastRemovedAt) / 1_000_000_000L;
+		StringBuilder text = new StringBuilder("Removed " + Durations.format(ago) + " ago:");
+		lines.stream().limit(15).forEach(line -> text.append('\n').append(line));
+		if (lines.size() > 15) text.append("\n...and ").append(lines.size() - 15).append(" more (see latest.log)");
+		return reply(c, text.toString());
 	}
 
 	private static int showSettings(ClearLagMod mod, CommandContext<CommandSourceStack> c) {

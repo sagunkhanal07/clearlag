@@ -36,6 +36,9 @@ public final class ClearLagMod implements ModInitializer {
 	private int measureIn = -1;
 	private long heapBefore;
 	private boolean gcDisabled;
+	/** The most recent clear that removed something. */
+	RemovedItems lastRemoved = new RemovedItems();
+	long lastRemovedAt;
 
 	@Override
 	public void onInitialize() {
@@ -60,6 +63,7 @@ public final class ClearLagMod implements ModInitializer {
 		unreportedStacks = 0;
 		unreportedItems = 0;
 		measureIn = -1;
+		lastRemoved = new RemovedItems();
 	}
 
 	private void tick(MinecraftServer server) {
@@ -97,11 +101,17 @@ public final class ClearLagMod implements ModInitializer {
 		if (measure) heapBefore = usedHeap();
 
 		int stacks = doomed.size();
+		RemovedItems removed = new RemovedItems();
 		for (ItemEntity item : doomed) {
+			removed.add(BuiltInRegistries.ITEM.getKey(item.getItem().getItem()).toString(),
+					item.getItem().getCount());
 			unreportedItems += item.getItem().getCount();
 			item.discard();
 		}
 		unreportedStacks += stacks;
+		lastRemoved = removed;
+		lastRemovedAt = now;
+		LOG.info("Removed: {}", String.join(", ", removed.lines()));
 		doomed.clear();
 
 		if (measure) {
